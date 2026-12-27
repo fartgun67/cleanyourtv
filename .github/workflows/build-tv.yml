@@ -1,0 +1,25 @@
+name: Build TV launcher
+on: workflow_dispatch
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Use the same signing key every time
+        run: |
+          mkdir -p "$HOME/.android"
+          echo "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" | base64 -d > "$HOME/.android/debug.keystore"
+      - name: Build
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-34" "build-tools;34.0.0" > /dev/null
+          cd launcher
+          echo "sdk.dir=$ANDROID_HOME" > local.properties
+          bash gradlew assembleRelease --console=plain
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tv-launcher
+          path: launcher/app/build/outputs/apk/release/app-release.apk
