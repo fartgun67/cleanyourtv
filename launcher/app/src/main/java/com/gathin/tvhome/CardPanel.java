@@ -2,6 +2,8 @@ package com.gathin.tvhome;
 
 import android.annotation.SuppressLint;
 import android.app.Activity;
+import android.app.usage.UsageStats;
+import android.app.usage.UsageStatsManager;
 import android.bluetooth.BluetoothAdapter;
 import android.bluetooth.BluetoothClass;
 import android.bluetooth.BluetoothDevice;
@@ -25,6 +27,7 @@ import android.view.ViewGroup;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
+import android.widget.PopupMenu;
 import android.widget.TextView;
 
 import org.json.JSONObject;
@@ -33,6 +36,8 @@ import java.io.BufferedReader;
 import java.io.InputStreamReader;
 import java.net.HttpURLConnection;
 import java.net.URL;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 
 /** The cozy card layout between the clock and the app bar. */
@@ -116,6 +121,10 @@ final class CardPanel {
         p.addView(phonesName);
         phonesState = text("", 13, 0xFFFFD9A8);
         p.addView(phonesState);
+        phones.setOnLongClickListener(v -> {
+            chooseDevice(v);
+            return true;
+        });
         right.addView(phones, weighted(1.3f));
 
         View inputs = card(0xFF34363F, 0xFF23252C, v -> inputsButton.performClick());
@@ -165,9 +174,22 @@ final class CardPanel {
         long when = 0;
         for (Map.Entry<String, ?> e : prefs.getAll().entrySet()) {
             if (!(e.getValue() instanceof Long) || (Long) e.getValue() <= when) continue;
-            if (launchIntent(e.getKey()) == null || CABLE.equals(e.getKey())) continue;
+            if (skip(e.getKey()) || launchIntent(e.getKey()) == null) continue;
             best = e.getKey();
             when = (Long) e.getValue();
+        }
+        // Android's own usage record also covers apps started by remote buttons or casting.
+        try {
+            UsageStatsManager usage = (UsageStatsManager) activity.getSystemService(Context.USAGE_STATS_SERVICE);
+            long now = System.currentTimeMillis();
+            for (UsageStats s : usage.queryUsageStats(UsageStatsManager.INTERVAL_BEST, now - 3 * 86_400_000L, now)) {
+                String pkg = s.getPackageName();
+                if (s.getLastTimeUsed() <= when || skip(pkg) || pm.getLeanbackLaunchIntentForPackage(pkg) == null) continue;
+                best = pkg;
+                when = s.getLastTimeUsed();
+            }
+        } catch (RuntimeException ignored) {
+            // without the permission, what was opened from Home still counts
         }
         if (best == null) best = launchIntent("com.spotify.tv.android") != null ? "com.spotify.tv.android" : "com.stremio.one";
         heroPkg = best;
@@ -185,6 +207,11 @@ final class CardPanel {
         }
     }
 
+    private boolean skip(String pkg) {
+        return CABLE.equals(pkg) || pkg.equals(activity.getPackageName()) || pkg.contains("settings")
+                || pkg.contains("tvlauncher");
+    }
+
     private Intent launchIntent(String pkg) {
         PackageManager pm = activity.getPackageManager();
         Intent i = pm.getLeanbackLaunchIntentForPackage(pkg);
@@ -192,7 +219,9 @@ final class CardPanel {
     }
 
     private void openHero() {
-        if (heroPkg != null) start(launchIntent(heroPkg));
+        if (heroPkg == null) return;
+        LastOpened.record(activity, heroPkg);
+        start(launchIntent(heroPkg));
     }
 
     private void openCable() {
@@ -214,11 +243,74 @@ final class CardPanel {
     private BluetoothDevice headphones() {
         BluetoothAdapter adapter = BluetoothAdapter.getDefaultAdapter();
         if (adapter == null || !adapter.isEnabled()) return null;
+        String chosen = bluetoothPrefs().getString("device", "");
+        BluetoothDevice first = null;
+        for (BluetoothDevice d : audioDevices()) {
+            if (d.getAddress().equals(chosen)) return d;
+            if (first == null) first = d;
+        }
+        return first;
+    }
+
+    private SharedPreferences bluetoothPrefs() {
+        return activity.getSharedPreferences("cards_bluetooth", Context.MODE_PRIVATE);
+    }
+
+    @SuppressLint("MissingPermission")
+    private List<BluetoothDevice> audioDevices() {
+        List<BluetoothDevice> found = new ArrayList<>();
+        BluetoothAdapter adapter = BluetoothAdapter.getDefaultAdapter();
+        if (adapter == null || !adapter.isEnabled()) return found;
         for (BluetoothDevice d : adapter.getBondedDevices()) {
             BluetoothClass type = d.getBluetoothClass();
-            if (type != null && type.getMajorDeviceClass() == BluetoothClass.Device.Major.AUDIO_VIDEO) return d;
+            if (type != null && type.getMajorDeviceClass() == BluetoothClass.Device.Major.AUDIO_VIDEO) found.add(d);
         }
-        return null;
+        return found;
+    }
+
+    /** Hold OK on the headphones card: a list drops down with every paired audio device. */
+    @SuppressLint("MissingPermission")
+    private void chooseDevice(View anchor) {
+        try {
+            List<BluetoothDevice> devices = audioDevices();
+            PopupMenu menu = new PopupMenu(activity, anchor);
+            for (int n = 0; n < devices.size(); n++) {
+                BluetoothDevice d = devices.get(n);
+                boolean on = a2dp != null && a2dp.getConnectionState(d) == BluetoothProfile.STATE_CONNECTED;
+                menu.getMenu().add(0, n, n, d.getName() + (on ? "  (connected)" : ""));
+            }
+            menu.getMenu().add(0, devices.size(), devices.size(), "Pair a new device...");
+            menu.setOnMenuItemClickListener(item -> {
+                if (item.getItemId() >= devices.size()) {
+                    start(new Intent(Settings.ACTION_BLUETOOTH_SETTINGS));
+                    return true;
+                }
+                BluetoothDevice d = devices.get(item.getItemId());
+                bluetoothPrefs().edit().putString("device", d.getAddress()).apply();
+                openBluetoothSettings = false;
+                showPhones();
+                disconnectOthers(d);
+                phonesClicked();
+                return true;
+            });
+            menu.show();
+        } catch (RuntimeException e) {
+            start(new Intent(Settings.ACTION_BLUETOOTH_SETTINGS));
+        }
+    }
+
+    /** So the sound moves to the chosen device. */
+    @SuppressLint("MissingPermission")
+    private void disconnectOthers(BluetoothDevice keep) {
+        if (a2dp == null) return;
+        for (BluetoothDevice d : a2dp.getConnectedDevices()) {
+            if (d.equals(keep)) continue;
+            try {
+                a2dp.getClass().getMethod("disconnect", BluetoothDevice.class).invoke(a2dp, d);
+            } catch (Exception ignored) {
+                // Android drops it by itself when its limit of connected devices is reached
+            }
+        }
     }
 
     @SuppressLint("MissingPermission")
@@ -247,7 +339,7 @@ final class CardPanel {
                 return;
             }
             boolean on = a2dp.getConnectionState(d) == BluetoothProfile.STATE_CONNECTED;
-            phonesState.setText(on ? "Connected" : openBluetoothSettings ? "Press OK for settings" : "Press OK to connect");
+            phonesState.setText(on ? "Connected · hold OK to change" : openBluetoothSettings ? "Press OK for settings" : "OK to connect · hold to change");
         } catch (RuntimeException e) {
             phonesName.setText("Bluetooth");
             phonesState.setText("Press OK for settings");
