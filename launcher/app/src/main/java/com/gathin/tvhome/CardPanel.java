@@ -4,13 +4,16 @@ import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.app.usage.UsageStats;
 import android.app.usage.UsageStatsManager;
+import android.bluetooth.BluetoothA2dp;
 import android.bluetooth.BluetoothAdapter;
 import android.bluetooth.BluetoothClass;
 import android.bluetooth.BluetoothDevice;
 import android.bluetooth.BluetoothProfile;
+import android.content.BroadcastReceiver;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
@@ -51,7 +54,7 @@ final class CardPanel {
     private final float dp;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private LinearLayout panel;
-    private TextView weatherTemp, weatherText, phonesName, phonesState, heroTitle;
+    private TextView weatherTemp, weatherText, phonesKind, phonesName, phonesState, heroTitle;
     private ImageView heroArt;
     private View hero;
     private String heroPkg;
@@ -116,7 +119,8 @@ final class CardPanel {
         LinearLayout right = column();
         View phones = card(0xFF7A3FA0, 0xFF4B2468, v -> phonesClicked());
         LinearLayout p = inner(phones);
-        p.addView(text("HEADPHONES", 11, 0xCCFFFFFF));
+        phonesKind = text("BLUETOOTH", 11, 0xCCFFFFFF);
+        p.addView(phonesKind);
         phonesName = text("", 17, Color.WHITE);
         p.addView(phonesName);
         phonesState = text("", 13, 0xFFFFD9A8);
@@ -157,6 +161,23 @@ final class CardPanel {
                 panel.setLayoutParams(params);
             }
         }));
+        // Update the card as soon as a device connects, drops or is renamed.
+        BroadcastReceiver changes = new BroadcastReceiver() {
+            @Override public void onReceive(Context context, Intent intent) {
+                showPhones();
+            }
+        };
+        IntentFilter filter = new IntentFilter(BluetoothA2dp.ACTION_CONNECTION_STATE_CHANGED);
+        filter.addAction("android.bluetooth.device.action.ALIAS_CHANGED");
+        filter.addAction(BluetoothDevice.ACTION_NAME_CHANGED);
+        filter.addAction(BluetoothAdapter.ACTION_STATE_CHANGED);
+        activity.registerReceiver(changes, filter);
+        panel.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
+            @Override public void onViewAttachedToWindow(View v) { }
+            @Override public void onViewDetachedFromWindow(View v) {
+                activity.unregisterReceiver(changes);
+            }
+        });
         refresh();
     }
 
@@ -266,6 +287,42 @@ final class CardPanel {
         return first;
     }
 
+    @SuppressLint("MissingPermission")
+    private BluetoothDevice current() {
+        if (a2dp != null) {
+            List<BluetoothDevice> on = a2dp.getConnectedDevices();
+            if (!on.isEmpty()) return on.get(0);
+        }
+        return headphones();
+    }
+
+    /** The name given in the TV's settings, else the device's own. */
+    @SuppressLint("MissingPermission")
+    private String name(BluetoothDevice d) {
+        String alias = d.getAlias();
+        return alias == null || alias.isEmpty() ? d.getName() : alias;
+    }
+
+    @SuppressLint("MissingPermission")
+    private String kind(BluetoothDevice d) {
+        BluetoothClass type = d == null ? null : d.getBluetoothClass();
+        if (type == null) return "BLUETOOTH";
+        switch (type.getDeviceClass()) {
+            case BluetoothClass.Device.AUDIO_VIDEO_HEADPHONES:
+            case BluetoothClass.Device.AUDIO_VIDEO_WEARABLE_HEADSET:
+            case BluetoothClass.Device.AUDIO_VIDEO_HANDSFREE:
+                return "HEADPHONES";
+            case BluetoothClass.Device.AUDIO_VIDEO_LOUDSPEAKER:
+            case BluetoothClass.Device.AUDIO_VIDEO_PORTABLE_AUDIO:
+            case BluetoothClass.Device.AUDIO_VIDEO_HIFI_AUDIO:
+                return "SPEAKER";
+            case BluetoothClass.Device.AUDIO_VIDEO_CAR_AUDIO:
+                return "CAR AUDIO";
+            default:
+                return "BLUETOOTH";
+        }
+    }
+
     private SharedPreferences bluetoothPrefs() {
         return activity.getSharedPreferences("cards_bluetooth", Context.MODE_PRIVATE);
     }
@@ -293,16 +350,17 @@ final class CardPanel {
             for (int n = 0; n < devices.size(); n++) {
                 BluetoothDevice d = devices.get(n);
                 boolean on = a2dp != null && a2dp.getConnectionState(d) == BluetoothProfile.STATE_CONNECTED;
-                menu.getMenu().add(0, n, n, d.getName() + (on ? "  (connected)" : ""));
+                menu.getMenu().add(0, n, n, name(d) + (on ? "  (connected)" : ""));
             }
             if (devices.isEmpty()) menu.getMenu().add(0, 0, 0, "No paired devices found").setEnabled(false);
             menu.setOnMenuItemClickListener(item -> {
                 BluetoothDevice d = devices.get(item.getItemId());
                 bluetoothPrefs().edit().putString("device", d.getAddress()).apply();
                 openBluetoothSettings = false;
-                showPhones();
                 disconnectOthers(d);
-                phonesClicked();
+                phonesKind.setText(kind(d));
+                phonesName.setText(name(d));
+                if (a2dp != null) connect(d);
                 return true;
             });
             menu.show();
@@ -328,14 +386,15 @@ final class CardPanel {
     @SuppressLint("MissingPermission")
     private void showPhones() {
         try {
-            BluetoothDevice d = headphones();
+            BluetoothDevice d = current();
+            phonesKind.setText(kind(d));
             if (d == null) {
                 phonesName.setText("None paired");
                 phonesState.setText("Press OK to pair");
                 openBluetoothSettings = true;
                 return;
             }
-            phonesName.setText(d.getName());
+            phonesName.setText(name(d));
             if (a2dp == null) {
                 phonesState.setText("Press OK to connect");
                 BluetoothAdapter.getDefaultAdapter().getProfileProxy(activity.getApplicationContext(),
@@ -351,7 +410,7 @@ final class CardPanel {
                 return;
             }
             boolean on = a2dp.getConnectionState(d) == BluetoothProfile.STATE_CONNECTED;
-            phonesState.setText(on ? "Connected · hold OK" : openBluetoothSettings ? "Press OK for settings" : "OK to connect · hold to change");
+            phonesState.setText(on ? "Connected" : openBluetoothSettings ? "Press OK for settings" : "Press OK to connect");
         } catch (RuntimeException e) {
             phonesName.setText("Bluetooth");
             phonesState.setText("Press OK for settings");
@@ -362,7 +421,7 @@ final class CardPanel {
     private void phonesClicked() {
         BluetoothDevice d = null;
         try {
-            d = headphones();
+            d = current();
         } catch (RuntimeException ignored) {
             // fall through to the settings screen
         }
@@ -371,6 +430,10 @@ final class CardPanel {
             start(new Intent(Settings.ACTION_SETTINGS));
             return;
         }
+        connect(d);
+    }
+
+    private void connect(BluetoothDevice d) {
         try {
             // Android keeps connect() out of its public list; the install turns that restriction off.
             Object ok = a2dp.getClass().getMethod("connect", BluetoothDevice.class).invoke(a2dp, d);
