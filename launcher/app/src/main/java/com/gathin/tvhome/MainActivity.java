@@ -95,6 +95,7 @@ import java.util.Set;
  * tvOS style home: black, a pinned dock row, an app grid, and one glass highlight that springs between tiles.
  */
 public class MainActivity extends Activity implements AppAdapter.TileListener {
+    private CardPanel cardPanel;
     @Override
     protected void attachBaseContext(android.content.Context base) {
         super.attachBaseContext(LauncherLocale.wrap(base));   // locale
@@ -716,6 +717,12 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         adapter.setSavedOrder(Order.ranks(savedOrder, dockApps), Order.docked(savedOrder, dockApps));
         grid.setAdapter(adapter);
 
+        getWindow().setFormat(android.graphics.PixelFormat.RGBA_8888);
+        cardPanel = new CardPanel(this);
+        cardPanel.attach((ViewGroup) root, grid, racePanel, glass, R.drawable.cozy_background,
+                findViewById(R.id.btnInputs), findViewById(R.id.btnInputs), btnWifi, findViewById(R.id.btnReorder),
+                findViewById(R.id.btnSettings));
+
         // tvOS layout: push the dock row towards the bottom of the screen, leaving room for
         // rows_below_dock grid rows under it; the rest of the grid stays below until you press Down.
         int rowsBelowDock = cfg.rowsBelowDock;
@@ -1128,6 +1135,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         super.onResume();
         resumed = true;
         inFront = true;
+        if (cardPanel != null) cardPanel.refresh();
         // A festival that started or ended while Home was in the background: rebuild with or without it.
         if (festive != festival.active(LocalDate.now())) {
             recreate();
