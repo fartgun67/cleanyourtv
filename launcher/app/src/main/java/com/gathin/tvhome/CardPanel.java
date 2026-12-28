@@ -59,12 +59,10 @@ final class CardPanel {
         this.dp = activity.getResources().getDisplayMetrics().density;
     }
 
-    void attach(ViewGroup root, View grid, View below, View glass, int background,
+    void attach(ViewGroup root, View grid, View glass,
                 View inputsButton, View... topButtons) {
-        ImageView back = new ImageView(activity);
-        back.setImageResource(background);
-        back.setScaleType(ImageView.ScaleType.CENTER_CROP);
-        root.addView(back, root.indexOfChild(below), new FrameLayout.LayoutParams(-1, -1));
+        // Plain black behind the app's colour gradient, as the project ships it.
+        root.setBackgroundColor(Color.BLACK);
 
         panel = new LinearLayout(activity);
         panel.setClipChildren(false);
@@ -80,13 +78,13 @@ final class CardPanel {
         w.addView(weatherText);
         left.addView(weather, weighted(1.3f));
 
-        View cable = card(0xFFF6E9E4, 0xFFF0D8CF, v -> openCable());
+        View cable = card(0xFFF1F2F5, 0xFFDFE2E8, v -> openCable());
         LinearLayout c = inner(cable);
-        c.addView(text("LIVE", 11, 0xFFB0453F));
-        c.addView(text("Cable TV", 20, 0xFF3A1218));
+        c.addView(text("LIVE", 11, 0xFFC0392B));
+        c.addView(text("Cable TV", 20, 0xFF17181D));
         left.addView(cable, weighted(1f));
 
-        hero = card(0xFFB84A45, 0xFF6E1F2A, v -> openHero());
+        hero = card(0xFF3A3D47, 0xFF1E2027, v -> openHero());
         FrameLayout h = (FrameLayout) hero;
         heroArt = new ImageView(activity);
         heroArt.setScaleType(ImageView.ScaleType.CENTER_CROP);
@@ -120,7 +118,7 @@ final class CardPanel {
         p.addView(phonesState);
         right.addView(phones, weighted(1.3f));
 
-        View inputs = card(0xFF5A1C25, 0xFF45131C, v -> inputsButton.performClick());
+        View inputs = card(0xFF34363F, 0xFF23252C, v -> inputsButton.performClick());
         LinearLayout i = inner(inputs);
         i.addView(text("HDMI AND MORE", 11, 0xCCFFFFFF));
         i.addView(text("Inputs", 20, Color.WHITE));
