@@ -719,7 +719,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
 
         getWindow().setFormat(android.graphics.PixelFormat.RGBA_8888);
         cardPanel = new CardPanel(this);
-        cardPanel.attach((ViewGroup) root, grid, racePanel, glass, R.drawable.cozy_background,
+        cardPanel.attach((ViewGroup) root, grid, ambient, glass, R.drawable.cozy_background,
                 findViewById(R.id.btnInputs), findViewById(R.id.btnInputs), btnWifi, findViewById(R.id.btnReorder),
                 findViewById(R.id.btnSettings));
 
@@ -2231,7 +2231,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             } else {
                 paint.setShader(new RadialGradient(
                         w * 0.32f, h * 0.42f, w * 0.62f,
-                        new int[]{0x5CFFFFFF, 0x26FFFFFF, 0x00FFFFFF},
+                        new int[]{0xB8FFFFFF, 0x5CFFFFFF, 0x00FFFFFF},
                         new float[]{0f, 0.45f, 1f},
                         Shader.TileMode.CLAMP));
             }

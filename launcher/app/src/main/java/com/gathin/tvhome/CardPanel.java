@@ -89,10 +89,21 @@ final class CardPanel {
         hero = card(0xFFB84A45, 0xFF6E1F2A, v -> openHero());
         FrameLayout h = (FrameLayout) hero;
         heroArt = new ImageView(activity);
-        heroArt.setScaleType(ImageView.ScaleType.FIT_CENTER);
-        FrameLayout.LayoutParams art = new FrameLayout.LayoutParams(-1, -1);
-        art.setMargins(px(90), px(26), px(14), px(26));
-        h.addView(heroArt, 0, art);
+        heroArt.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        h.addView(heroArt, 0, new FrameLayout.LayoutParams(-1, -1));
+        // Darkens the bottom of the picture so the words stay readable.
+        View shade = new View(activity);
+        shade.setBackground(new GradientDrawable(GradientDrawable.Orientation.BOTTOM_TOP,
+                new int[]{0xD9000000, 0x00000000, 0x00000000}));
+        h.addView(shade, 1, new FrameLayout.LayoutParams(-1, -1));
+        // Cut the picture to the card's round corners, and draw the focus outline on top of it.
+        h.setClipToOutline(true);
+        StateListDrawable ring = new StateListDrawable();
+        GradientDrawable outline = new GradientDrawable();
+        outline.setCornerRadius(20 * dp);
+        outline.setStroke(px(3), 0xFFFFE3B8);
+        ring.addState(new int[]{android.R.attr.state_focused}, outline);
+        h.setForeground(ring);
         LinearLayout ht = inner(hero);
         ht.setGravity(Gravity.BOTTOM);
         ht.addView(text("JUMP BACK IN", 11, 0xDDFFFFFF));
