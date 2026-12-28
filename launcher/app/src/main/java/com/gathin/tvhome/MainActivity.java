@@ -2201,8 +2201,8 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         ambientColor = color;
         BitmapDrawable glow = (BitmapDrawable) ambient.getBackground();
         if (glow == null) {
-            int w = 480;
-            int h = 270;
+            int w = 1280;
+            int h = 720;
             Bitmap bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
             Canvas canvas = new Canvas(bmp);
             Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -2236,6 +2236,17 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
                         Shader.TileMode.CLAMP));
             }
             canvas.drawRect(0, 0, w, h, paint);
+            // A little noise in the mask hides the stripes this panel shows in smooth gradients.
+            int[] pixels = new int[w * h];
+            bmp.getPixels(pixels, 0, w, 0, 0, w, h);
+            java.util.Random noise = new java.util.Random(1);
+            for (int n = 0; n < pixels.length; n++) {
+                int a = pixels[n] >>> 24;
+                if (a == 0) continue;
+                a = Math.max(0, Math.min(255, a + noise.nextInt(4) - noise.nextInt(4)));
+                pixels[n] = (a << 24) | 0x00FFFFFF;
+            }
+            bmp.setPixels(pixels, 0, w, 0, 0, w, h);
             glow = new BitmapDrawable(getResources(), bmp);
             glow.setGravity(Gravity.FILL);
             ambient.setBackground(glow);

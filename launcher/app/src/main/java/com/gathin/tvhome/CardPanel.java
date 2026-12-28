@@ -197,13 +197,27 @@ final class CardPanel {
             heroTitle.setText(pm.getApplicationLabel(pm.getApplicationInfo(best, 0)));
             Intent intent = launchIntent(best);
             ComponentName component = intent == null ? null : intent.getComponent();
-            Drawable art = component == null ? null : pm.getActivityBanner(component);
+            Drawable art = sharpBanner(best, component);
+            if (art == null && component != null) art = pm.getActivityBanner(component);
             if (art == null) art = pm.getApplicationBanner(best);
             if (art == null) art = pm.getApplicationIcon(best);
             heroArt.setImageDrawable(art);
         } catch (PackageManager.NameNotFoundException e) {
             heroTitle.setText("Open an app");
             heroArt.setImageDrawable(null);
+        }
+    }
+
+    private Drawable sharpBanner(String pkg, ComponentName component) {
+        try {
+            PackageManager pm = activity.getPackageManager();
+            int id = component == null ? 0 : pm.getActivityInfo(component, 0).banner;
+            if (id == 0) id = pm.getApplicationInfo(pkg, 0).banner;
+            if (id == 0) return null;
+            return pm.getResourcesForApplication(pkg)
+                    .getDrawableForDensity(id, android.util.DisplayMetrics.DENSITY_XXXHIGH, null);
+        } catch (PackageManager.NameNotFoundException | android.content.res.Resources.NotFoundException e) {
+            return null;
         }
     }
 
@@ -337,7 +351,7 @@ final class CardPanel {
                 return;
             }
             boolean on = a2dp.getConnectionState(d) == BluetoothProfile.STATE_CONNECTED;
-            phonesState.setText(on ? "Connected · hold OK to change" : openBluetoothSettings ? "Press OK for settings" : "OK to connect · hold to change");
+            phonesState.setText(on ? "Connected · hold OK" : openBluetoothSettings ? "Press OK for settings" : "OK to connect · hold to change");
         } catch (RuntimeException e) {
             phonesName.setText("Bluetooth");
             phonesState.setText("Press OK for settings");
@@ -430,7 +444,8 @@ final class CardPanel {
     }
 
     private GradientDrawable fill(int top, int bottom, boolean focused) {
-        GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[]{top, bottom});
+        GradientDrawable g = new GradientDrawable();
+        g.setColor(top);
         g.setCornerRadius(20 * dp);
         if (focused) g.setStroke(px(3), 0xFFFFE3B8);
         return g;
