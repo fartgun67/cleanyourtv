@@ -263,7 +263,9 @@ final class CardPanel {
         if (adapter == null || !adapter.isEnabled()) return found;
         for (BluetoothDevice d : adapter.getBondedDevices()) {
             BluetoothClass type = d.getBluetoothClass();
-            if (type != null && type.getMajorDeviceClass() == BluetoothClass.Device.Major.AUDIO_VIDEO) found.add(d);
+            // Audio devices first, so a plain press picks headphones and not a remote.
+            if (type != null && type.getMajorDeviceClass() == BluetoothClass.Device.Major.AUDIO_VIDEO) found.add(0, d);
+            else found.add(d);
         }
         return found;
     }
@@ -279,12 +281,8 @@ final class CardPanel {
                 boolean on = a2dp != null && a2dp.getConnectionState(d) == BluetoothProfile.STATE_CONNECTED;
                 menu.getMenu().add(0, n, n, d.getName() + (on ? "  (connected)" : ""));
             }
-            menu.getMenu().add(0, devices.size(), devices.size(), "Pair a new device...");
+            if (devices.isEmpty()) menu.getMenu().add(0, 0, 0, "No paired devices found").setEnabled(false);
             menu.setOnMenuItemClickListener(item -> {
-                if (item.getItemId() >= devices.size()) {
-                    start(new Intent(Settings.ACTION_BLUETOOTH_SETTINGS));
-                    return true;
-                }
                 BluetoothDevice d = devices.get(item.getItemId());
                 bluetoothPrefs().edit().putString("device", d.getAddress()).apply();
                 openBluetoothSettings = false;
@@ -295,7 +293,7 @@ final class CardPanel {
             });
             menu.show();
         } catch (RuntimeException e) {
-            start(new Intent(Settings.ACTION_BLUETOOTH_SETTINGS));
+            start(new Intent(Settings.ACTION_SETTINGS));
         }
     }
 
@@ -356,7 +354,7 @@ final class CardPanel {
         }
         if (d == null || a2dp == null || openBluetoothSettings) {
             openBluetoothSettings = false;
-            start(new Intent(Settings.ACTION_BLUETOOTH_SETTINGS));
+            start(new Intent(Settings.ACTION_SETTINGS));
             return;
         }
         try {
